@@ -3,6 +3,9 @@
 #ifndef WiFi_h
 #include <WiFi.h>
 #endif
+#ifndef ESPmDNS_h
+#include <ESPmDNS.h>
+#endif
 #ifndef _ESPAsyncWebServer_H_
 #include <ESPAsyncWebServer.h>
 #endif
@@ -18,8 +21,12 @@
 #endif
 #include <esp_partition.h>
 
-const char *release = "1.7.0";
+const char *release = "1.7.1";
 
+// Hostname for mDNS
+String mdnsHostname = "gpioviewer";
+
+// Web application assets
 const String baseURL = "https://thelastoutpostworkshop.github.io/microcontroller_devkit/gpio_viewer_1_5/";
 
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -120,6 +127,11 @@ public:
         this->samplingInterval = samplingInterval;
     }
 
+    void setSkipPeripheralPins(bool skipPeripheralPins)
+    {
+        this->skipPeripheralPins = skipPeripheralPins;
+    }
+
     void connectToWifi(const char *ssid, const char *password)
     {
         WiFi.begin(ssid, password);
@@ -209,6 +221,20 @@ public:
 
             server->begin();
 
+            // Initialize mDNS ...
+            bool mdnsStarted = MDNS.begin(mdnsHostname.c_str());
+            if (mdnsStarted)
+            {
+                // ... and Advertise the GPIOViewer service details
+                MDNS.addService("http", "tcp", this->port);
+                Serial.printf("GPIOViewer >> Web Application mDNS URL is: http://%s.local:%u\n", mdnsHostname.c_str(), port);
+            }
+            else
+            {
+                Serial.println("GPIOViewer >> mDNS unavailable; use the IP address URL instead.");
+            }
+
+            // Print out GPIOViewer service details
             Serial.print("GPIOViewer >> Web Application URL is: http://");
             Serial.print(WiFi.localIP());
             Serial.print(":");
@@ -238,6 +264,7 @@ private:
     uint8_t ADCPinsCount = 0;
     uint8_t TouchPins[maxGPIOPins];
     uint8_t TouchPinsCount = 0;
+    bool skipPeripheralPins = true;
     String freeRAM = formatBytes(ESP.getFreeSketchSpace());
 
     // #ifdef GPIOVIEWER_ESP32CORE_VERSION_3
@@ -263,7 +290,8 @@ private:
         String jsonResponse = "["; // Start of JSON array
         bool firstEntry = true;    // Used to format the JSON array correctly
 
-        auto appendPartitions = [&](esp_partition_type_t type) {
+        auto appendPartitions = [&](esp_partition_type_t type)
+        {
             esp_partition_iterator_t iter = esp_partition_find(type, ESP_PARTITION_SUBTYPE_ANY, NULL);
 
             while (iter != NULL)
@@ -332,7 +360,8 @@ private:
 
         String chipFeatures = "[";
         bool firstFeature = true;
-        auto appendFeature = [&](const char *name) {
+        auto appendFeature = [&](const char *name)
+        {
             if (!firstFeature)
             {
                 chipFeatures += ",";
@@ -391,7 +420,8 @@ private:
 #endif
 
         String jsonResponse = "{";
-        auto appendField = [&](const char *key, const String &value, bool quoted) {
+        auto appendField = [&](const char *key, const String &value, bool quoted)
+        {
             if (jsonResponse.length() > 1)
             {
                 jsonResponse += ",";
@@ -409,7 +439,8 @@ private:
                 jsonResponse += "\"";
             }
         };
-        auto appendRawField = [&](const char *key, const String &value) {
+        auto appendRawField = [&](const char *key, const String &value)
+        {
             if (jsonResponse.length() > 1)
             {
                 jsonResponse += ",";
@@ -778,6 +809,108 @@ private:
         }
         return false;
     }
+
+    bool isPinOnPeripheralBus(int gpioNum)
+    {
+        // Skip pins owned by active peripherals to avoid interfering reads.
+#ifdef ESP32_BUS_TYPE_I2C_MASTER_SDA
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_I2C_MASTER_SDA) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_I2C_MASTER_SCL
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_I2C_MASTER_SCL) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_I2C_SLAVE_SDA
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_I2C_SLAVE_SDA) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_I2C_SLAVE_SCL
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_I2C_SLAVE_SCL) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_MASTER_SCK
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_MASTER_SCK) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_MASTER_MISO
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_MASTER_MISO) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_MASTER_MOSI
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_MASTER_MOSI) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_MASTER_SS
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_MASTER_SS) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_SLAVE_SCK
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_SLAVE_SCK) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_SLAVE_MISO
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_SLAVE_MISO) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_SLAVE_MOSI
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_SLAVE_MOSI) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_SPI_SLAVE_SS
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_SPI_SLAVE_SS) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_UART_RX
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_UART_RX) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_UART_TX
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_UART_TX) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_UART_RTS
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_UART_RTS) != NULL)
+        {
+            return true;
+        }
+#endif
+#ifdef ESP32_BUS_TYPE_UART_CTS
+        if (perimanGetPinBus(gpioNum, ESP32_BUS_TYPE_UART_CTS) != NULL)
+        {
+            return true;
+        }
+#endif
+        return false;
+    }
 #ifdef SOC_ADC_SUPPORTED
     void
     readADCPinsConfiguration(void)
@@ -894,6 +1027,13 @@ private:
             *pintype = PWMPin;
 
             return ledc_value;
+        }
+
+        if (skipPeripheralPins && isPinOnPeripheralBus(gpioNum))
+        {
+            *pintype = digitalPin;
+            *originalValue = 0;
+            return 0;
         }
 
 #ifdef SOC_ADC_SUPPORTED

@@ -6,9 +6,9 @@ Latest Features : https://youtu.be/JJzRXcQrl3I
 Documentation : https://github.com/thelastoutpostworkshop/gpio_viewer
 
 // Last tested on:
-// Espressif Arduino Core v3.2.0
-// ESP Async WebServer 3.7.8
-// AsyncTCP            3.4.4
+// Espressif Arduino Core v3.3.6
+// ESP Async WebServer 3.9.5
+// AsyncTCP            3.4.9
 ***/
 
 // Since version 1.5.6, the library detects pin functions like ADC and Touch, this has been causing problems on some boards, like the XiaoESP32-S3-Sense. You can disable pin detection by uncommenting the following line:
@@ -29,6 +29,7 @@ void setup()
 
   // Must be at the end of your setup
   // gpio_viewer.setSamplingInterval(25); // You can set the sampling interval in ms, if not set default is 100ms
+  // gpio_viewer.setSkipPeripheralPins(false); // Default true: skip I2C/SPI/UART pins owned by peripherals
   gpio_viewer.begin();
 }
 
